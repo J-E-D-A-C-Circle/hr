@@ -66,6 +66,7 @@ interface StationPersonnel {
   service_period_start?: string;
   service_period_end?: string;
   status?: string;
+  review_notes?: string;
   created_at?: string;
   reviewed_at?: string;
   appointmentLetterData?: any;
@@ -336,123 +337,241 @@ function StationManagerContent() {
     setTimeout(() => setCopiedLink(false), 2500);
   };
 
-  // Export station roster CSV with all personnel details for Excel
+  // Export extensive station roster CSV with all personnel, posting, letter & summary details for Excel
   const handleExportCSV = () => {
     if (filteredPersonnel.length === 0) {
       toast.error('No personnel records to export for this view.');
       return;
     }
 
-    const headers = [
-      '#',
-      'NSS Number',
-      'Full Name',
-      'Surname / Last Name',
-      'First Name',
-      'Middle Name',
-      'Gender',
-      'Date of Birth',
-      'Nationality',
-      'Phone Number',
-      'Email Address',
-      'Residential Address',
-      'Home Region',
-      'Home District',
-      'Tertiary Institution',
-      'Program of Study',
-      'Year of Completion',
-      'Assigned Station',
-      'Assigned Department',
-      'Posting Region',
-      'Posting District',
-      'Service Year',
-      'Service Start Date',
-      'Service End Date',
-      'Commencement Date',
-      'Appointment Ref Number',
-      'Appointment Letter Date',
-      'Authorized Signatory',
-      'Signatory Title',
-      'Approval Status',
-      'Approval Date',
-      'Submission Date',
-    ];
+    try {
+      const headers = [
+        'S/N',
+        'Application ID',
+        'NSS Number / PIN',
+        'Full Name',
+        'Surname / Last Name',
+        'First Name',
+        'Middle Name',
+        'Gender',
+        'Date of Birth',
+        'Age (Years)',
+        'Nationality',
+        'Phone Number',
+        'Email Address',
+        'Residential Address',
+        'Home Region',
+        'Home District',
+        'Tertiary Institution',
+        'Program / Course of Study',
+        'Year of Completion',
+        'Assigned Station',
+        'Station Code',
+        'Assigned Department / Unit',
+        'Posting Region',
+        'Posting District',
+        'Reporting Officer',
+        'CC Distribution List',
+        'Service Year',
+        'Service Period Start',
+        'Service Period End',
+        'Commencement Date (Letter)',
+        'Completion Date (Letter)',
+        'Appointment Type',
+        'Appointment Ref Number',
+        'Appointment Letter Date',
+        'Authorized Signatory',
+        'Signatory Title',
+        'Approval Status',
+        'Approval / Review Date',
+        'Review Notes',
+        'Application Submission Date',
+      ];
 
-    const escapeCell = (val: any) => {
-      if (val === undefined || val === null || val === '') return '""';
-      const str = String(val).replace(/"/g, '""');
-      return `"${str}"`;
-    };
+      const escapeCell = (val: any) => {
+        if (val === undefined || val === null || val === '') return '""';
+        let str = String(val).replace(/\r?\n/g, ' ').trim();
+        // Neutralize CSV formula injection if user-entered text starts with formula char
+        if (/^[=+\-@]/.test(str)) {
+          str = `'${str}`;
+        }
+        return `"${str.replace(/"/g, '""')}"`;
+      };
 
-    const formatPhone = (val: any) => {
-      if (!val) return '""';
-      // Format as ="..." so Excel preserves leading zeros without formatting loss
-      const cleaned = String(val).replace(/["'=]/g, '').trim();
-      return `="${cleaned}"`;
-    };
+      const formatExcelText = (val: any) => {
+        if (val === undefined || val === null || String(val).trim() === '') return '""';
+        const cleaned = String(val).replace(/["'=]/g, '').trim();
+        return `"=""${cleaned}"""`;
+      };
 
-    const rows = filteredPersonnel.map((p, index) => {
-      const letterData = p.appointmentLetterData || {};
-      const refNum = letterData.customRefNumber || `DVLA/HQ/NSS/2026/${String(p.id).padStart(3, '0')}`;
-      const letterDate =
-        letterData.letterDate ||
-        (p.reviewed_at
-          ? new Date(p.reviewed_at)
-              .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
-              .toUpperCase()
-          : 'OCTOBER 12, 2026');
-      const signatory = letterData.signatoryName || 'EPHRAIM NII TAN SACKEY';
-      const sigTitle = letterData.signatoryTitle || 'AG. DIRECTOR HR';
+      const formatSafeDate = (val: any): string => {
+        if (!val) return 'N/A';
+        const d = new Date(val);
+        if (isNaN(d.getTime())) return String(val);
+        return d.toISOString().split('T')[0];
+      };
 
-      return [
-        index + 1,
-        escapeCell(p.nss_number || 'N/A'),
-        escapeCell(p.full_name),
-        escapeCell(p.last_name),
-        escapeCell(p.first_name),
-        escapeCell(p.middle_name || ''),
-        escapeCell(p.gender || 'N/A'),
-        escapeCell(p.date_of_birth ? new Date(p.date_of_birth).toISOString().split('T')[0] : 'N/A'),
-        escapeCell(p.nationality || 'Ghanaian'),
-        formatPhone(p.phone_number),
-        escapeCell(p.email || 'N/A'),
-        escapeCell(p.residential_address || 'N/A'),
-        escapeCell(p.region || 'N/A'),
-        escapeCell(p.district || 'N/A'),
-        escapeCell(p.institution_name || 'N/A'),
-        escapeCell(p.course_program || 'N/A'),
-        escapeCell(p.year_of_completion || 'N/A'),
-        escapeCell(p.posting_station || selectedStationName || 'N/A'),
-        escapeCell(p.posting_department || 'General Deployment'),
-        escapeCell(p.posting_region || currentStationObj?.region || 'N/A'),
-        escapeCell(p.posting_district || 'N/A'),
-        escapeCell(getAutoServiceYear(p.service_year)),
-        escapeCell(p.service_period_start || '2026-11-02'),
-        escapeCell(p.service_period_end || '2027-10-29'),
-        escapeCell(FIXED_EFFECTIVE_DATE_TEXT),
-        escapeCell(refNum),
-        escapeCell(letterDate),
-        escapeCell(signatory),
-        escapeCell(sigTitle),
-        escapeCell((p.status || 'APPROVED').toUpperCase()),
-        escapeCell(p.reviewed_at ? new Date(p.reviewed_at).toISOString().split('T')[0] : 'N/A'),
-        escapeCell(p.created_at ? new Date(p.created_at).toISOString().split('T')[0] : 'N/A'),
-      ].join(',');
-    });
+      const calculateAge = (dob: any): string => {
+        if (!dob) return 'N/A';
+        const d = new Date(dob);
+        if (isNaN(d.getTime())) return 'N/A';
+        const today = new Date();
+        let age = today.getFullYear() - d.getFullYear();
+        const m = today.getMonth() - d.getMonth();
+        if (m < 0 || (m === 0 && today.getDate() < d.getDate())) {
+          age--;
+        }
+        return age >= 0 && age < 120 ? String(age) : 'N/A';
+      };
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,\uFEFF' +
-      [headers.join(','), ...rows].join('\n');
+      const stationCodeByName = new Map<string, string>();
+      const stationRegionByName = new Map<string, string>();
+      stations.forEach((st) => {
+        const key = (st.name || '').trim().toLowerCase();
+        if (st.station_code) stationCodeByName.set(key, st.station_code);
+        if (st.region) stationRegionByName.set(key, st.region);
+      });
 
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    const sanitizedStationName = (selectedStationName || 'All_Stations').replace(/[^a-zA-Z0-9]/g, '_');
-    link.setAttribute('download', `DVLA_NSS_Personnel_Roster_${sanitizedStationName}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success('Station roster with full personnel records exported to CSV!');
+      const genderCounts: Record<string, number> = {};
+      const deptCounts: Record<string, number> = {};
+      const stationCounts: Record<string, number> = {};
+      const institutionCounts: Record<string, number> = {};
+
+      const rows = filteredPersonnel.map((p, index) => {
+        const letterData = p.appointmentLetterData || {};
+        const stationName = p.posting_station || selectedStationName || 'N/A';
+        const stationKey = stationName.trim().toLowerCase();
+        const stationCode = stationCodeByName.get(stationKey) || currentStationObj?.station_code || 'N/A';
+        const postingRegion = p.posting_region || stationRegionByName.get(stationKey) || currentStationObj?.region || 'N/A';
+        const deptName = p.posting_department || letterData.departmentName || 'General Deployment';
+        const reportingOfficer = getDefaultCcForStation(stationName);
+        const ccList = getCcListForStation(stationName).join(' | ');
+        const effStart = letterData.commencementDate || letterData.effectiveDate || FIXED_EFFECTIVE_DATE_TEXT;
+        const effEnd = letterData.endDate || getAutoEndDate(effStart);
+        const appointmentType = letterData.appointmentType === 'REPOSTING' || p.status === 'rejected' ? 'REPOSTING / RELEASE' : 'POSTING';
+        const refNum =
+          letterData.customRefNumber ||
+          (p.nss_number
+            ? `DVLA/HR/NSS/26/${String(p.nss_number).slice(-4).padStart(4, '0')}`
+            : `DVLA/HQ/NSS/2026/${String(p.id).padStart(3, '0')}`);
+
+        let letterDate = letterData.letterDate || '';
+        if (!letterDate) {
+          const revDate = p.reviewed_at ? new Date(p.reviewed_at) : null;
+          letterDate =
+            revDate && !isNaN(revDate.getTime())
+              ? revDate.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }).toUpperCase()
+              : 'OCTOBER 12, 2026';
+        }
+
+        const signatory = letterData.signatoryName || 'EPHRAIM NII TAN SACKEY';
+        const sigTitle = letterData.signatoryTitle || 'AG. DIRECTOR HR';
+
+        // Accumulate summary stats
+        const gKey = p.gender || 'Unspecified';
+        genderCounts[gKey] = (genderCounts[gKey] || 0) + 1;
+        deptCounts[deptName] = (deptCounts[deptName] || 0) + 1;
+        stationCounts[stationName] = (stationCounts[stationName] || 0) + 1;
+        const instKey = p.institution_name || 'Unspecified';
+        institutionCounts[instKey] = (institutionCounts[instKey] || 0) + 1;
+
+        return [
+          index + 1,
+          escapeCell(p.id),
+          p.nss_number ? formatExcelText(p.nss_number) : escapeCell('N/A'),
+          escapeCell(p.full_name),
+          escapeCell(p.last_name),
+          escapeCell(p.first_name),
+          escapeCell(p.middle_name || ''),
+          escapeCell(p.gender || 'N/A'),
+          escapeCell(formatSafeDate(p.date_of_birth)),
+          escapeCell(calculateAge(p.date_of_birth)),
+          escapeCell(p.nationality || 'Ghanaian'),
+          formatExcelText(p.phone_number),
+          escapeCell(p.email || 'N/A'),
+          escapeCell(p.residential_address || 'N/A'),
+          escapeCell(p.region || 'N/A'),
+          escapeCell(p.district || 'N/A'),
+          escapeCell(p.institution_name || 'N/A'),
+          escapeCell(p.course_program || 'N/A'),
+          escapeCell(p.year_of_completion || 'N/A'),
+          escapeCell(stationName),
+          escapeCell(stationCode),
+          escapeCell(deptName),
+          escapeCell(postingRegion),
+          escapeCell(p.posting_district || 'N/A'),
+          escapeCell(reportingOfficer),
+          escapeCell(ccList),
+          escapeCell(getAutoServiceYear(p.service_year)),
+          escapeCell(formatSafeDate(p.service_period_start || '2026-11-02')),
+          escapeCell(formatSafeDate(p.service_period_end || '2027-10-29')),
+          escapeCell(effStart),
+          escapeCell(effEnd),
+          escapeCell(appointmentType),
+          escapeCell(refNum),
+          escapeCell(letterDate),
+          escapeCell(signatory),
+          escapeCell(sigTitle),
+          escapeCell((p.status || 'APPROVED').toUpperCase()),
+          escapeCell(formatSafeDate(p.reviewed_at)),
+          escapeCell(p.review_notes || ''),
+          escapeCell(formatSafeDate(p.created_at)),
+        ].join(',');
+      });
+
+      const exportDateStamp = new Date().toISOString().split('T')[0];
+      const exportTimestamp = new Date().toLocaleString('en-GB', { timeZone: 'UTC' }) + ' UTC';
+      const scopeLabel = !selectedStationName || selectedStationName === 'all' ? 'All Stations' : selectedStationName;
+
+      // Summary footer rows
+      const summaryLines: string[] = [
+        '',
+        [escapeCell('=== ROSTER EXPORT SUMMARY ==='), escapeCell('VALUE')].join(','),
+        [escapeCell('Station Scope'), escapeCell(scopeLabel)].join(','),
+        [escapeCell('Department Filter'), escapeCell(selectedDeptFilter === 'all' ? 'All Departments' : selectedDeptFilter)].join(','),
+        [escapeCell('Search Filter'), escapeCell(searchQuery.trim() || 'None')].join(','),
+        [escapeCell('Total Exported Personnel'), filteredPersonnel.length].join(','),
+        [escapeCell('Exported At'), escapeCell(exportTimestamp)].join(','),
+        '',
+        [escapeCell('=== GENDER BREAKDOWN ==='), escapeCell('COUNT')].join(','),
+        ...Object.entries(genderCounts)
+          .sort((a, b) => b[1] - a[1])
+          .map(([k, v]) => [escapeCell(k), v].join(',')),
+        '',
+        [escapeCell('=== STATION BREAKDOWN ==='), escapeCell('COUNT')].join(','),
+        ...Object.entries(stationCounts)
+          .sort((a, b) => b[1] - a[1])
+          .map(([k, v]) => [escapeCell(k), v].join(',')),
+        '',
+        [escapeCell('=== DEPARTMENT BREAKDOWN ==='), escapeCell('COUNT')].join(','),
+        ...Object.entries(deptCounts)
+          .sort((a, b) => b[1] - a[1])
+          .map(([k, v]) => [escapeCell(k), v].join(',')),
+        '',
+        [escapeCell('=== INSTITUTION BREAKDOWN ==='), escapeCell('COUNT')].join(','),
+        ...Object.entries(institutionCounts)
+          .sort((a, b) => b[1] - a[1])
+          .map(([k, v]) => [escapeCell(k), v].join(',')),
+      ];
+
+      const csvString = [headers.map(escapeCell).join(','), ...rows, ...summaryLines].join('\r\n');
+      const blob = new Blob(['\uFEFF' + csvString], { type: 'text/csv;charset=utf-8;' });
+      const blobUrl = URL.createObjectURL(blob);
+
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      const sanitizedStationName = (scopeLabel || 'All_Stations').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+      link.download = `DVLA_NSS_Extensive_Roster_${sanitizedStationName}_${exportDateStamp}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+
+      toast.success(`Exported ${filteredPersonnel.length} personnel records with full summary to CSV!`);
+    } catch (err: any) {
+      console.error('CSV export failed:', err);
+      toast.error('Failed to export CSV: ' + (err?.message || 'Unexpected error'));
+    }
   };
 
   // Open Details Modal
