@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { clearAuthSession, isTokenExpired } from '@/lib/auth-client';
 
-const IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
+const IDLE_TIMEOUT_MS = 20 * 60 * 1000; // 20 minutes
 const WARNING_BEFORE_MS = 60 * 1000; // Warn 1 minute before logout
 const PUBLIC_PATHS = ['/', '/login', '/register', '/forgot', '/splash'];
 
