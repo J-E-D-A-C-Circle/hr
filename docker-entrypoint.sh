@@ -24,6 +24,21 @@ npx prisma db push --skip-generate --accept-data-loss || true
 STAFF_COUNT=$(mysql -h $DB_HOST -P $DB_PORT -u $DB_USER -p$DB_PASSWORD $DB_NAME -s -N -e "SELECT COUNT(*) FROM staff;" 2>/dev/null || echo "0")
 echo "📊 Current temp staff records in DB: ${STAFF_COUNT:-0}"
 
+# Helper to stream a SQL backup as UTF-8 (handles UTF-16 LE dumps created on Windows PowerShell)
+stream_sql_utf8() {
+  node -e '
+    const fs = require("fs");
+    const buf = fs.readFileSync(process.argv[1]);
+    if (buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe) {
+      process.stdout.write(buf.slice(2).toString("utf16le"));
+    } else if (buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) {
+      process.stdout.write(buf.slice(3).toString("utf8"));
+    } else {
+      process.stdout.write(buf);
+    }
+  ' "$1"
+}
+
 # If staff table is empty, restore the most recent SQL backup file
 if [ "${STAFF_COUNT:-0}" -eq "0" ]; then
   # Auto-discover the most recent dated backup (sql_backup_YYYY_MM_DD.sql)
@@ -31,11 +46,11 @@ if [ "${STAFF_COUNT:-0}" -eq "0" ]; then
 
   if [ -n "$LATEST_BACKUP" ]; then
     echo "📥 Importing backup: $LATEST_BACKUP ..."
-    mysql -h $DB_HOST -P $DB_PORT -u $DB_USER -p$DB_PASSWORD $DB_NAME < "$LATEST_BACKUP" || true
+    stream_sql_utf8 "$LATEST_BACKUP" | mysql -h $DB_HOST -P $DB_PORT -u $DB_USER -p$DB_PASSWORD $DB_NAME || true
     echo "✅ Backup imported."
   elif [ -f "/app/database/tempstaff_db.sql" ]; then
     echo "📥 Importing fallback: tempstaff_db.sql ..."
-    mysql -h $DB_HOST -P $DB_PORT -u $DB_USER -p$DB_PASSWORD $DB_NAME < /app/database/tempstaff_db.sql || true
+    stream_sql_utf8 /app/database/tempstaff_db.sql | mysql -h $DB_HOST -P $DB_PORT -u $DB_USER -p$DB_PASSWORD $DB_NAME || true
     echo "✅ Fallback imported."
   else
     echo "⚠️  No SQL backup found — starting with empty database. Prisma schema is applied."
@@ -51,7 +66,7 @@ LATEST_BACKUP=$(ls -1 /app/database/sql_backup_*.sql 2>/dev/null | sort | tail -
 if [ -n "$LATEST_BACKUP" ]; then
   echo "🩹 Checking for any blanked-out staff bank/profile fields to restore from $LATEST_BACKUP..."
   mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" -e "CREATE DATABASE IF NOT EXISTS tempstaff_restore_tmp;" 2>/dev/null || true
-  mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" tempstaff_restore_tmp < "$LATEST_BACKUP" 2>/dev/null || true
+  stream_sql_utf8 "$LATEST_BACKUP" | mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" tempstaff_restore_tmp 2>/dev/null || true
   mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" -e "
     UPDATE \`staff\` s
     JOIN tempstaff_restore_tmp.\`staff\` b ON s.id = b.id
@@ -59,8 +74,8 @@ if [ -n "$LATEST_BACKUP" ]; then
       s.bank_name = CASE WHEN (s.bank_name IS NULL OR TRIM(s.bank_name) = '') THEN b.bank_name ELSE s.bank_name END,
       s.bank_branch = CASE WHEN (s.bank_branch IS NULL OR TRIM(s.bank_branch) = '') THEN b.bank_branch ELSE s.bank_branch END,
       s.bank_account = CASE WHEN (s.bank_account IS NULL OR TRIM(s.bank_account) = '') THEN b.bank_account ELSE s.bank_account END,
-      s.ssnit_no = CASE WHEN (s.ssnit_no IS NULL OR TRIM(s.ssnit_no) = '') THEN b.ssnit_no ELSE s.ssnit_no END,
-      s.nia_number = CASE WHEN (s.nia_number IS NULL OR TRIM(s.nia_number) = '') THEN b.nia_number ELSE s.nia_number END,
+      s.ssnit_no = CASE WHEN (s.ssnit_no IS NULL OR TRIM(s.ssnit_no) = '' OR UPPER(TRIM(s.ssnit_no)) IN ('N/A','NA')) AND b.ssnit_no IS NOT NULL AND TRIM(b.ssnit_no) <> '' AND UPPER(TRIM(b.ssnit_no)) NOT IN ('N/A','NA') THEN b.ssnit_no ELSE s.ssnit_no END,
+      s.nia_number = CASE WHEN (s.nia_number IS NULL OR TRIM(s.nia_number) = '' OR UPPER(TRIM(s.nia_number)) IN ('N/A','NA')) AND b.nia_number IS NOT NULL AND TRIM(b.nia_number) <> '' AND UPPER(TRIM(b.nia_number)) NOT IN ('N/A','NA') THEN b.nia_number ELSE s.nia_number END,
       s.phone = CASE WHEN (s.phone IS NULL OR TRIM(s.phone) = '') THEN b.phone ELSE s.phone END,
       s.email = CASE WHEN (s.email IS NULL OR TRIM(s.email) = '') THEN b.email ELSE s.email END,
       s.role = CASE WHEN (s.role IS NULL OR TRIM(s.role) = '') THEN b.role ELSE s.role END,

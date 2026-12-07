@@ -160,6 +160,57 @@ const GREEN_THEME = {
 
 const CURRENCY_FORMAT = '"GH₵"#,##0.00;("GH₵"#,##0.00);"-"';
 
+/**
+ * Resolves and normalizes a staff member's Ghana Card / NIA / TIN number for exports.
+ * - Trims whitespace and ignores placeholder values like "N/A", "NA", "NONE", "-".
+ * - Falls back to pending_edits.changes.nia_number if an edit hasn't been flushed yet.
+ * - Falls back to ssnit_no only when ssnit_no holds a Ghana Card (starts with "GHA").
+ * - Normalizes inconsistent Ghana Card spacing/hyphens (e.g. "GHA - 000443331-8" -> "GHA-000443331-8").
+ */
+export function resolveNiaNumber(item: any): string | null {
+  const isRealValue = (val: unknown): val is string => {
+    if (val === undefined || val === null) return false;
+    const trimmed = String(val).trim();
+    if (!trimmed) return false;
+    const upper = trimmed.toUpperCase();
+    return upper !== "N/A" && upper !== "NA" && upper !== "NONE" && upper !== "-" && upper !== "NULL";
+  };
+
+  let raw: string | null = null;
+
+  if (isRealValue(item?.nia_number)) {
+    raw = String(item.nia_number).trim();
+  }
+
+  if (!raw && item?.pending_edits) {
+    try {
+      const parsed = typeof item.pending_edits === "string" ? JSON.parse(item.pending_edits) : item.pending_edits;
+      if (isRealValue(parsed?.changes?.nia_number)) {
+        raw = String(parsed.changes.nia_number).trim();
+      }
+    } catch {
+      // ignore malformed JSON
+    }
+  }
+
+  if (!raw && isRealValue(item?.ssnit_no)) {
+    const ssnitCandidate = String(item.ssnit_no).trim();
+    if (/^GHA[\s-]?\d/i.test(ssnitCandidate)) {
+      raw = ssnitCandidate;
+    }
+  }
+
+  if (!raw) return null;
+
+  // Normalize Ghana Card spacing/hyphens: "GHA - 000443331-8" or "GHA718819157-5" -> "GHA-000443331-8"
+  const ghaMatch = raw.match(/^GHA[\s-]*(\d+)[\s-]*(\d)$/i);
+  if (ghaMatch) {
+    return `GHA-${ghaMatch[1]}-${ghaMatch[2]}`;
+  }
+
+  return raw.replace(/\s*-\s*/g, "-").replace(/\s+/g, " ").trim();
+}
+
 function applyAutoColumnWidths(worksheet: ExcelJS.Worksheet) {
   worksheet.columns.forEach((column) => {
     let maxLen = 14;
@@ -257,7 +308,7 @@ export async function buildExportWorkbook(staffRecords: any[], customTitle?: str
         item.email || "N/A",
         item.date_of_birth ? formatDateReadable(item.date_of_birth) : "N/A",
         item.ssnit_no || "N/A",
-        item.nia_number || "N/A",
+        resolveNiaNumber(item) || "N/A",
         item.department || "N/A",
         item.role || "N/A",
         item.phone || "N/A",
@@ -1472,7 +1523,7 @@ export async function buildPetraTier2Workbook(
       const rowValues = [
         idx + 1,
         item.staff_code || `TEMP-${item.id}`,
-        item.nia_number || "N/A",
+        resolveNiaNumber(item) || "N/A",
         surname,
         firstName,
         otherName,
@@ -1626,9 +1677,10 @@ export async function buildGraPayeWorkbook(staffRecords: any[], monthStr: string
     const graCalc = calculateGhanaDeductions(basic);
     const graPaye = graCalc.paye_tax_amount;
 
+    const niaValue = resolveNiaNumber(item);
     const rowValues = [
       idx + 1,
-      item.nia_number || null,
+      niaValue || "",
       (item.full_name || "").toUpperCase(),
       (item.role || "OTHER").toUpperCase(),
       "Resident-Full-Time",
@@ -1660,7 +1712,7 @@ export async function buildGraPayeWorkbook(staffRecords: any[], monthStr: string
 
     const dataRow = graSheet.addRow(rowValues);
     dataRow.height = 20;
-    dataRow.eachCell((cell, colIdx) => {
+    dataRow.eachCell({ includeEmpty: true }, (cell, colIdx) => {
       cell.font = { name: "Calibri", size: 10 };
       cell.border = {
         top: { style: "thin", color: { argb: "FFD9D9D9" } },
@@ -1668,7 +1720,10 @@ export async function buildGraPayeWorkbook(staffRecords: any[], monthStr: string
         left: { style: "thin", color: { argb: "FFD9D9D9" } },
         right: { style: "thin", color: { argb: "FFD9D9D9" } },
       };
-      if ([6, 9, 15, 19, 21, 22, 23, 27].includes(colIdx)) {
+      if (colIdx === 2) {
+        (cell as any).numFmt = "@";
+        cell.alignment = { horizontal: "left", vertical: "middle" };
+      } else if ([6, 9, 15, 19, 21, 22, 23, 27].includes(colIdx)) {
         (cell as any).numFmt = "#,##0.00";
         cell.alignment = { horizontal: "right", vertical: "middle" };
       } else {

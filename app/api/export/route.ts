@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma, getStationsHierarchy, flushPendingStaffEdits } from "@/lib/db";
 import { computeContractStatus, getCurrentMonthYearString } from "@/lib/status";
-import { buildExportWorkbook, buildPayrollPaymentWorkbook, buildSsnitContributionWorkbook, buildMonthlyComputationWorkbook, buildPetraTier2Workbook, buildGraPayeWorkbook } from "@/lib/excel";
+import { buildExportWorkbook, buildPayrollPaymentWorkbook, buildSsnitContributionWorkbook, buildMonthlyComputationWorkbook, buildPetraTier2Workbook, buildGraPayeWorkbook, resolveNiaNumber } from "@/lib/excel";
 import { calculateGhanaDeductions, getDeductionRates } from "@/lib/payroll";
 import { normalizeStation, expandStationFilter } from "@/lib/stations";
 
@@ -38,15 +38,6 @@ export async function GET(request: NextRequest) {
     const normalizedDepartmentFilter = department ? normalizeStation(department) : "";
     let allowedStations: Set<string> | null = null;
     if (normalizedDepartmentFilter) {
-      try {
-        await ensureStationsTable();
-        const stationRows = await prisma.station.findMany({
-          select: { name: true, parent_station: true },
-        });
-        allowedStations = expandStationFilter(normalizedDepartmentFilter, stationRows);
-      } catch {
-        allowedStations = new Set([normalizedDepartmentFilter]);
-      }
       const stationRows = await getStationsHierarchy();
       allowedStations = expandStationFilter(normalizedDepartmentFilter, stationRows);
     }
@@ -56,6 +47,7 @@ export async function GET(request: NextRequest) {
       const status = computeContractStatus(currentContract);
       return {
         ...item,
+        nia_number: resolveNiaNumber(item),
         department: item.department,
         canonicalStation: normalizeStation(item.department) || item.department,
         currentContract,

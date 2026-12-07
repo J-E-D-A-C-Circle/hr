@@ -1,11 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { prisma, flushPendingStaffEdits } from "@/lib/db";
 import { computeContractStatus } from "@/lib/status";
 import { calculateGhanaDeductions, getDeductionRates, getPayeTaxBrackets } from "@/lib/payroll";
 import { getAdminSession, isManagerOrAdminSession } from "@/lib/auth";
+import {
+  buildSsnitContributionWorkbook,
+  buildGraPayeWorkbook,
+  buildPetraTier2Workbook,
+  resolveNiaNumber,
+} from "@/lib/excel";
+import * as XLSX from "xlsx";
+
+function parseName(fullName: string = "") {
+  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return { surname: "", firstName: "", otherName: "" };
+  if (parts.length === 1) return { surname: parts[0], firstName: "", otherName: "" };
+  if (parts.length === 2) return { surname: parts[0], firstName: parts[1], otherName: "" };
+  return {
+    surname: parts[0],
+    firstName: parts[1],
+    otherName: parts.slice(2).join(" "),
+  };
+}
 
 export async function GET(request: NextRequest) {
   try {
+    await flushPendingStaffEdits();
     const session = await getAdminSession();
     if (!session || !isManagerOrAdminSession(session)) {
       return NextResponse.json(
@@ -115,7 +135,7 @@ export async function GET(request: NextRequest) {
         staff_code: item.staff_code || `EMP-${item.id}`,
         full_name: item.full_name,
         ssnit_no: item.ssnit_no || null,
-        nia_number: item.nia_number || null,
+        nia_number: resolveNiaNumber(item),
         department: item.department || "N/A",
         role: item.role || "N/A",
         salary,
@@ -169,9 +189,14 @@ export async function GET(request: NextRequest) {
       rates,
     };
 
+    const filteredIds = new Set(deductionsData.map((row: any) => row.id));
+    const exportStaff = searchQuery.trim()
+      ? activeStaff.filter((item: any) => filteredIds.has(item.id))
+      : activeStaff;
+
     // 5. Dedicated Official SSNIT Export (.xlsx) matching official SSNIT format
     if (format === "ssnit") {
-      const buf = await buildSsnitContributionWorkbook(activeStaff);
+      const buf = await buildSsnitContributionWorkbook(exportStaff);
       const dateStr = new Date().toISOString().split("T")[0];
 
       return new NextResponse(buf as unknown as BodyInit, {
@@ -185,7 +210,7 @@ export async function GET(request: NextRequest) {
 
     // 5b. Dedicated Official GRA Monthly PAYE Tax Extract (.xlsx)
     if (format === "gra") {
-      const buf = await buildGraPayeWorkbook(activeStaff);
+      const buf = await buildGraPayeWorkbook(exportStaff);
       const dateStr = new Date().toISOString().split("T")[0];
 
       return new NextResponse(buf as unknown as BodyInit, {
@@ -199,7 +224,7 @@ export async function GET(request: NextRequest) {
 
     // 5c. Dedicated Official Petra Tier 2 Export (.xlsx)
     if (format === "petra") {
-      const buf = await buildPetraTier2Workbook(activeStaff);
+      const buf = await buildPetraTier2Workbook(exportStaff);
       const dateStr = new Date().toISOString().split("T")[0];
 
       return new NextResponse(buf as unknown as BodyInit, {

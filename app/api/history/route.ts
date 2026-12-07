@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import { prisma, flushPendingStaffEdits } from "@/lib/db";
 import { calculateGhanaDeductions } from "@/lib/payroll";
 import { formatDateDDMMYYYY } from "@/lib/status";
+import { resolveNiaNumber } from "@/lib/excel";
 import * as XLSX from "xlsx";
 import { getAdminSession, isManagerOrAdminSession } from "@/lib/auth";
 
 export async function GET(request: NextRequest) {
   try {
+    await flushPendingStaffEdits();
     const session = await getAdminSession();
     if (!session || !isManagerOrAdminSession(session)) {
       return NextResponse.json(
@@ -196,6 +198,7 @@ export async function GET(request: NextRequest) {
         staff_code: staff.staff_code || `EMP-${staff.id}`,
         full_name: staff.full_name,
         ssnit_no: staff.ssnit_no || null,
+        nia_number: resolveNiaNumber(staff),
         department: staff.department || "General Office",
         role: staff.role || "Temporary Staff",
         salary,
@@ -220,7 +223,8 @@ export async function GET(request: NextRequest) {
           s.full_name?.toLowerCase().includes(q) ||
           s.staff_code?.toLowerCase().includes(q) ||
           s.department?.toLowerCase().includes(q) ||
-          (s.ssnit_no && s.ssnit_no.toLowerCase().includes(q))
+          (s.ssnit_no && s.ssnit_no.toLowerCase().includes(q)) ||
+          (s.nia_number && s.nia_number.toLowerCase().includes(q))
       );
     }
 
@@ -333,7 +337,7 @@ export async function GET(request: NextRequest) {
 
         return {
           "Ser. No": idx + 1,
-          "TIN / GH. CARD NO.": row.nia_number || "N/A",
+          "TIN / GH. CARD NO.": resolveNiaNumber(row) || "",
           "Name Of Employee": row.full_name,
           "Position": row.role || "OTHER",
           "Residency/ Part-Time/ Casual": "Resident-Full-Time",

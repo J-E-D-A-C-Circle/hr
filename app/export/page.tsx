@@ -72,7 +72,8 @@ export default function ExportPage() {
       const matchRole = item.role?.toLowerCase().includes(q);
       const matchBank = item.bank_name?.toLowerCase().includes(q) || item.bank_account?.toLowerCase().includes(q);
       const matchSsnit = item.ssnit_no?.toLowerCase().includes(q);
-      return matchName || matchCode || matchDept || matchRole || matchBank || matchSsnit;
+      const matchNia = item.nia_number?.toLowerCase().includes(q);
+      return matchName || matchCode || matchDept || matchRole || matchBank || matchSsnit || matchNia;
     });
   }, [previewData, search]);
 
@@ -493,7 +494,7 @@ export default function ExportPage() {
               <div className="relative">
                 <input
                   type="text"
-                  placeholder="Search name, staff code, bank account, ssnit..."
+                  placeholder="Search name, staff code, NIA/Ghana Card, bank, SSNIT..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   className="w-full pl-9 pr-4 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
@@ -605,7 +606,10 @@ export default function ExportPage() {
                   paginatedExportData.map((item) => (
                     <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                       <td className="p-3 font-mono font-semibold text-slate-800 dark:text-slate-200">
-                        {item.staff_code || `EMP-${item.id}`}
+                        <div>{item.staff_code || `EMP-${item.id}`}</div>
+                        <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                          NIA: {item.nia_number || "Missing"}
+                        </div>
                       </td>
                       <td className="p-3 font-bold text-slate-900 dark:text-white">{item.full_name}</td>
                       <td className="p-3 text-slate-600 dark:text-slate-300">
