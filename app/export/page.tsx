@@ -208,14 +208,14 @@ export default function ExportPage() {
                 Monthly Temp Computation
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/80 text-emerald-700 dark:text-emerald-200">
-                Multi-Sheet
+                TEMP COMPUTATION
               </span>
             </div>
             <p className="text-xs font-semibold text-slate-900 dark:text-white">
               Full Temp Staff Computation Master Workbook
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-              Contains Reconciliation Summary, Salary Register, PAYE Computation, and GRA- PORTAL sheets in one file.
+              Includes Salary Register, NSSF (5.5% / 13%), PAYE Tax, Net Pay, Statistical Overview, and Staff Strength Reconciliation.
             </p>
             <div className="mt-3 flex items-center justify-between pt-2 border-t border-emerald-100 dark:border-emerald-900/40 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
               <span>{exportType === "computation" ? "Selected Format ✓" : "Click to Select"}</span>

@@ -161,6 +161,20 @@ const GREEN_THEME = {
 const CURRENCY_FORMAT = '"GH₵"#,##0.00;("GH₵"#,##0.00);"-"';
 
 /**
+ * Sanitizes an Excel worksheet tab name to obey Excel's strict 31-char limit
+ * and forbidden character rules (\ / ? * [ ] :).
+ */
+export function sanitizeSheetName(name: string, fallback = "Sheet1"): string {
+  const cleaned = String(name || "")
+    .replace(/[\\/*?:[\]]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^'+|'+$/g, "");
+  if (!cleaned) return fallback;
+  return cleaned.length > 31 ? cleaned.slice(0, 31).trim() : cleaned;
+}
+
+/**
  * Resolves and normalizes a staff member's Ghana Card / NIA / TIN number for exports.
  * - Trims whitespace and ignores placeholder values like "N/A", "NA", "NONE", "-".
  * - Falls back to pending_edits.changes.nia_number if an edit hasn't been flushed yet.
@@ -233,7 +247,7 @@ export async function buildExportWorkbook(staffRecords: any[], customTitle?: str
   workbook.created = new Date();
 
   const addDirectorySheet = (sheetName: string, titleSuffix: string, records: any[]) => {
-    const worksheet = workbook.addWorksheet(sheetName);
+    const worksheet = workbook.addWorksheet(sanitizeSheetName(sheetName, "Staff Directory"));
 
     // Title Banner Row
     worksheet.mergeCells("A1:T1");
@@ -723,7 +737,8 @@ export async function buildSsnitContributionWorkbook(staffRecords: any[], monthS
 
   let totalSubmittedSalary = 0;
   staffRecords.forEach((item) => {
-    totalSubmittedSalary += item.salary ? Number(item.salary) : 1400.0;
+    const isPaid = item.payment_status !== "unpaid";
+    totalSubmittedSalary += isPaid ? (item.salary ? Number(item.salary) : 1400.0) : 0;
   });
 
   // Header Block matching official SSNIT Excel structure
@@ -810,14 +825,15 @@ export async function buildSsnitContributionWorkbook(staffRecords: any[], monthS
       firstName = nameParts.slice(0, -1).join(" ").toUpperCase();
     }
 
-    const salary = item.salary ? Number(item.salary) : 1400.0;
-    const ssnitContrib = Math.round(salary * 0.135 * 100) / 100;
+    const isPaid = item.payment_status !== "unpaid";
+    const salary = isPaid ? (item.salary ? Number(item.salary) : 1400.0) : 0;
+    const ssnitContrib = isPaid ? Math.round(salary * 0.135 * 100) / 100 : 0;
 
     const rowValues = [
       String(idx + 1),
-      item.ssnit_no || null,
-      item.nia_number || null,
-      item.staff_code || null,
+      item.ssnit_no ? String(item.ssnit_no).trim() : "",
+      resolveNiaNumber(item) || "",
+      item.staff_code ? String(item.staff_code).trim() : "",
       surname,
       firstName,
       salary,
@@ -830,7 +846,7 @@ export async function buildSsnitContributionWorkbook(staffRecords: any[], monthS
     const dataRow = worksheet.addRow(rowValues);
     dataRow.height = 20;
 
-    dataRow.eachCell((cell, colIdx) => {
+    dataRow.eachCell({ includeEmpty: true }, (cell, colIdx) => {
       cell.font = { name: "Calibri", size: 10 };
       cell.border = {
         top: { style: "thin", color: { argb: "FFE0E0E0" } },
@@ -839,10 +855,13 @@ export async function buildSsnitContributionWorkbook(staffRecords: any[], monthS
         right: { style: "thin", color: { argb: "FFE0E0E0" } },
       };
 
-      if ([7, 8, 9, 10].includes(colIdx)) {
+      if ([2, 3, 4].includes(colIdx)) {
+        (cell as any).numFmt = "@";
+        cell.alignment = { horizontal: "center", vertical: "middle" };
+      } else if ([7, 8, 9, 10].includes(colIdx)) {
         (cell as any).numFmt = "#,##0.00";
         cell.alignment = { horizontal: "right", vertical: "middle" };
-      } else if ([1, 2, 3, 4, 11].includes(colIdx)) {
+      } else if ([1, 11].includes(colIdx)) {
         cell.alignment = { horizontal: "center", vertical: "middle" };
       } else {
         cell.alignment = { horizontal: "left", vertical: "middle" };
@@ -1473,7 +1492,7 @@ export async function buildPetraTier2Workbook(
   };
 
   const addMonthSheet = (sheetName: string, records: any[]) => {
-    const ws = workbook.addWorksheet(sheetName);
+    const ws = workbook.addWorksheet(sanitizeSheetName(sheetName, "PETRA"));
     const colHeaders = [
       "S/No.",
       "Staff ID",
@@ -1515,8 +1534,9 @@ export async function buildPetraTier2Workbook(
         otherName = nameParts.slice(2).join(" ");
       }
 
-      const basic = item.salary ? Number(item.salary) : 1400.00;
-      const tier2 = Math.round(basic * 0.05 * 100) / 100;
+      const isPaid = item.payment_status !== "unpaid";
+      const basic = isPaid ? (item.salary ? Number(item.salary) : 1400.00) : 0;
+      const tier2 = isPaid ? Math.round(basic * 0.05 * 100) / 100 : 0;
       sumBasic += basic;
       sumTier2 += tier2;
 
@@ -1536,13 +1556,16 @@ export async function buildPetraTier2Workbook(
       dataRow.height = 20;
       const isAlt = idx % 2 === 1;
 
-      dataRow.eachCell((cell, colIdx) => {
+      dataRow.eachCell({ includeEmpty: true }, (cell, colIdx) => {
         cell.fill = isAlt ? zebraFill : { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFF" } };
         cell.border = thinBorder;
         cell.font = { name: "Calibri", size: 10, color: { argb: "1E293B" } };
 
         if (colIdx === 1) {
           cell.alignment = { vertical: "middle", horizontal: "center" };
+        } else if ([2, 3, 7].includes(colIdx)) {
+          (cell as any).numFmt = "@";
+          cell.alignment = { vertical: "middle", horizontal: "left" };
         } else if ([8, 9].includes(colIdx)) {
           (cell as any).numFmt = "#,##0.00";
           cell.alignment = { vertical: "middle", horizontal: "right" };
@@ -1577,7 +1600,12 @@ export async function buildPetraTier2Workbook(
   if (monthStr && monthStr.trim()) {
     const cleanMonth = monthStr.replace(/\s*\([^)]*\)/g, "").trim().toUpperCase();
     const currentYearVal = new Date().getFullYear();
-    const sheetTitle = cleanMonth.includes(",") ? cleanMonth : `${cleanMonth}, ${currentYearVal}`;
+    const monthYearMatch = cleanMonth.match(/^([A-Z]+)[,\s]+(\d{4})$/);
+    const sheetTitle = monthYearMatch
+      ? `${monthYearMatch[1]}, ${monthYearMatch[2]}`
+      : cleanMonth.includes(",")
+      ? cleanMonth
+      : `${cleanMonth}, ${currentYearVal}`;
     addMonthSheet(sheetTitle, staffRecords);
   } else {
     const recentMonths = getRecentMonthOptions(8);
@@ -1671,10 +1699,11 @@ export async function buildGraPayeWorkbook(staffRecords: any[], monthStr: string
   });
 
   staffRecords.forEach((item, idx) => {
-    const basic = item.salary ? Number(item.salary) : 1400.0;
-    const ssnit55 = Math.round(basic * 0.055 * 100) / 100;
-    const chargeable = basic - ssnit55;
-    const graCalc = calculateGhanaDeductions(basic);
+    const isPaid = item.payment_status !== "unpaid";
+    const basic = isPaid ? (item.salary ? Number(item.salary) : 1400.0) : 0;
+    const graCalc = calculateGhanaDeductions(basic, isPaid);
+    const ssnit55 = graCalc.ssnit_employee_amount;
+    const chargeable = Math.max(0, basic - ssnit55);
     const graPaye = graCalc.paye_tax_amount;
 
     const niaValue = resolveNiaNumber(item);
@@ -1686,7 +1715,7 @@ export async function buildGraPayeWorkbook(staffRecords: any[], monthStr: string
       "Resident-Full-Time",
       basic,
       "N",
-      "Y",
+      isPaid ? "Y" : "N",
       ssnit55,
       0,
       0,
@@ -1707,7 +1736,7 @@ export async function buildGraPayeWorkbook(staffRecords: any[], monthStr: string
       0,
       graPaye,
       0,
-      "Active Temp Staff"
+      isPaid ? "Active Temp Staff" : "Unpaid / On Hold"
     ];
 
     const dataRow = graSheet.addRow(rowValues);
@@ -1735,7 +1764,7 @@ export async function buildGraPayeWorkbook(staffRecords: any[], monthStr: string
   applyAutoColumnWidths(graSheet);
 
   // 2. PAYE Computation Sheet
-  const payeSheet = workbook.addWorksheet(`PAYE- ${monthStr}`);
+  const payeSheet = workbook.addWorksheet(sanitizeSheetName(`PAYE- ${monthStr}`, "PAYE Computation"));
   payeSheet.getCell("A1").value = "DRIVER AND VEHICLE LICENSING AUTHORITY (DVLA)";
   payeSheet.getCell("A1").font = { name: "Calibri", size: 14, bold: true };
   payeSheet.getCell("A2").value = `MONTHLY INCOME TAX COMPUTATION REPORT - ${monthStr.toUpperCase()}`;
@@ -1766,8 +1795,9 @@ export async function buildGraPayeWorkbook(staffRecords: any[], monthStr: string
   });
 
   staffRecords.forEach((item, idx) => {
-    const basic = item.salary ? Number(item.salary) : 1400.0;
-    const graCalc = calculateGhanaDeductions(basic);
+    const isPaid = item.payment_status !== "unpaid";
+    const basic = isPaid ? (item.salary ? Number(item.salary) : 1400.0) : 0;
+    const graCalc = calculateGhanaDeductions(basic, isPaid);
     const currentContract = item.currentContract || item.contracts?.[0];
     const startDate = currentContract?.start_date ? formatDateReadable(currentContract.start_date) : "N/A";
     const endDate = currentContract?.end_date ? formatDateReadable(currentContract.end_date) : "N/A";
