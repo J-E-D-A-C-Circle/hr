@@ -93,6 +93,7 @@ export default function ExportPage() {
         export_type: exportType,
         validation_month: validationMonth,
         format: "json",
+        _t: String(Date.now()),
       });
       const res = await fetch(`/api/export?${params.toString()}`);
       const json = await res.json();
@@ -119,6 +120,7 @@ export default function ExportPage() {
       export_type: exportType,
       validation_month: validationMonth,
       format: "excel",
+      _t: String(Date.now()),
     });
     window.open(`/api/export?${params.toString()}`, "_blank");
   };

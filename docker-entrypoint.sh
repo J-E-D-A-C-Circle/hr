@@ -64,10 +64,11 @@ npx prisma db push --skip-generate --accept-data-loss || true
 # Auto-restore any wiped bank/SSNIT/NIA fields on existing staff records from the latest SQL backup
 LATEST_BACKUP=$(ls -1 /app/database/sql_backup_*.sql 2>/dev/null | sort | tail -n 1)
 if [ -n "$LATEST_BACKUP" ]; then
-  echo "🩹 Checking for any blanked-out staff bank/profile fields to restore from $LATEST_BACKUP..."
-  mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" -e "CREATE DATABASE IF NOT EXISTS tempstaff_restore_tmp;" 2>/dev/null || true
-  stream_sql_utf8 "$LATEST_BACKUP" | mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" tempstaff_restore_tmp 2>/dev/null || true
+  echo "🩹 Checking for any blanked-out staff bank/SSNIT/NIA fields to restore from $LATEST_BACKUP..."
+  mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" -e "DROP DATABASE IF EXISTS tempstaff_restore_tmp; CREATE DATABASE tempstaff_restore_tmp;" || true
+  stream_sql_utf8 "$LATEST_BACKUP" | mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" tempstaff_restore_tmp || true
   mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" -e "
+    -- Pass 1: Restore by exact staff ID
     UPDATE \`staff\` s
     JOIN tempstaff_restore_tmp.\`staff\` b ON s.id = b.id
     SET
@@ -82,9 +83,41 @@ if [ -n "$LATEST_BACKUP" ]; then
       s.gender = CASE WHEN (s.gender IS NULL OR TRIM(s.gender) = '') THEN b.gender ELSE s.gender END,
       s.date_of_birth = COALESCE(s.date_of_birth, b.date_of_birth),
       s.salary = CASE WHEN (s.salary IS NULL OR s.salary = 0) THEN b.salary ELSE s.salary END;
+
+    -- Pass 2: Restore remaining blank NIA/SSNIT by matching staff_code
+    UPDATE \`staff\` s
+    JOIN tempstaff_restore_tmp.\`staff\` b
+      ON s.staff_code IS NOT NULL AND TRIM(s.staff_code) <> ''
+     AND UPPER(TRIM(s.staff_code)) = UPPER(TRIM(b.staff_code))
+    SET
+      s.ssnit_no = CASE WHEN (s.ssnit_no IS NULL OR TRIM(s.ssnit_no) = '' OR UPPER(TRIM(s.ssnit_no)) IN ('N/A','NA')) AND b.ssnit_no IS NOT NULL AND TRIM(b.ssnit_no) <> '' AND UPPER(TRIM(b.ssnit_no)) NOT IN ('N/A','NA') THEN b.ssnit_no ELSE s.ssnit_no END,
+      s.nia_number = CASE WHEN (s.nia_number IS NULL OR TRIM(s.nia_number) = '' OR UPPER(TRIM(s.nia_number)) IN ('N/A','NA')) AND b.nia_number IS NOT NULL AND TRIM(b.nia_number) <> '' AND UPPER(TRIM(b.nia_number)) NOT IN ('N/A','NA') THEN b.nia_number ELSE s.nia_number END;
+
+    -- Pass 3: Restore remaining blank NIA by matching exact full_name (from backup or live sibling record)
+    UPDATE \`staff\` s
+    JOIN (
+      SELECT UPPER(TRIM(full_name)) AS norm_name, MAX(TRIM(nia_number)) AS valid_nia
+      FROM tempstaff_restore_tmp.\`staff\`
+      WHERE nia_number IS NOT NULL AND TRIM(nia_number) <> '' AND UPPER(TRIM(nia_number)) NOT IN ('N/A','NA')
+      GROUP BY UPPER(TRIM(full_name))
+    ) b ON UPPER(TRIM(s.full_name)) = b.norm_name
+    SET s.nia_number = b.valid_nia
+    WHERE s.nia_number IS NULL OR TRIM(s.nia_number) = '' OR UPPER(TRIM(s.nia_number)) IN ('N/A','NA');
+
+    UPDATE \`staff\` s
+    JOIN (
+      SELECT UPPER(TRIM(full_name)) AS norm_name, MAX(TRIM(nia_number)) AS valid_nia
+      FROM \`staff\`
+      WHERE nia_number IS NOT NULL AND TRIM(nia_number) <> '' AND UPPER(TRIM(nia_number)) NOT IN ('N/A','NA')
+      GROUP BY UPPER(TRIM(full_name))
+    ) live_ref ON UPPER(TRIM(s.full_name)) = live_ref.norm_name
+    SET s.nia_number = live_ref.valid_nia
+    WHERE s.nia_number IS NULL OR TRIM(s.nia_number) = '' OR UPPER(TRIM(s.nia_number)) IN ('N/A','NA');
+
     DROP DATABASE IF EXISTS tempstaff_restore_tmp;
-  " 2>/dev/null || true
-  echo "✅ Staff bank & statutory fields verified/restored."
+  " || true
+  NIA_FILLED=$(mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" -s -N -e "SELECT COUNT(*) FROM staff WHERE nia_number IS NOT NULL AND TRIM(nia_number) <> '' AND UPPER(TRIM(nia_number)) NOT IN ('N/A','NA');" 2>/dev/null || echo "?")
+  echo "✅ Staff bank & statutory fields verified/restored. Staff with valid NIA: ${NIA_FILLED}"
 fi
 
 # Check retirement staff table count and auto-seed if empty

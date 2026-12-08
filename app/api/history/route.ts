@@ -6,6 +6,8 @@ import { resolveNiaNumber } from "@/lib/excel";
 import * as XLSX from "xlsx";
 import { getAdminSession, isManagerOrAdminSession } from "@/lib/auth";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     await flushPendingStaffEdits();
@@ -389,6 +391,7 @@ export async function GET(request: NextRequest) {
         headers: {
           "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           "Content-Disposition": `attachment; filename="Temporary_Staff_Computation_${monthLabel}_${targetYear}.xlsx"`,
+          "Cache-Control": "no-store, no-cache, must-revalidate",
         },
       });
     }

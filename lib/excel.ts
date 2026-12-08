@@ -15,6 +15,8 @@ export const TARGET_STAFF_FIELDS: MappedField[] = [
   { key: "role", label: "Role / Designation", required: false },
   { key: "department", label: "Station / Location", required: false },
   { key: "phone", label: "Phone Number", required: false },
+  { key: "ssnit_no", label: "SSNIT Number", required: false },
+  { key: "nia_number", label: "NIA / Ghana Card No.", required: false },
   { key: "bank_name", label: "Bank Name", required: false },
   { key: "bank_account", label: "Bank Account No.", required: false },
   { key: "salary", label: "Monthly Salary (GH₵)", required: false },
@@ -43,6 +45,10 @@ export function autoSuggestMapping(headers: string[]): Record<string, string> {
       mapping[header] = "department";
     } else if (normalized.includes("phone") || normalized.includes("mobile") || normalized.includes("contact")) {
       mapping[header] = "phone";
+    } else if (normalized.includes("ssnit") || normalized.includes("ssnumber") || normalized.includes("socialsecurity")) {
+      mapping[header] = "ssnit_no";
+    } else if (normalized.includes("nia") || normalized.includes("ghanacard") || normalized.includes("ghcard") || normalized.includes("tin")) {
+      mapping[header] = "nia_number";
     } else if (normalized.includes("bankname") || normalized.includes("bank")) {
       mapping[header] = "bank_name";
     } else if (normalized.includes("account") || normalized.includes("acct")) {

@@ -11,6 +11,8 @@ import {
 } from "@/lib/excel";
 import * as XLSX from "xlsx";
 
+export const dynamic = "force-dynamic";
+
 function parseName(fullName: string = "") {
   const parts = fullName.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return { surname: "", firstName: "", otherName: "" };
@@ -64,12 +66,12 @@ export async function GET(request: NextRequest) {
       orderBy: { full_name: "asc" },
     });
 
-    // 3. Include active, expiring soon, and expired staff (excluding early terminated)
+    // 3. Include currently employed staff only (Active + Expiring Soon; exclude Expired & Terminated)
     const activeStaff = staffList.filter((item: any) => {
       const currentContract = item.contracts.find((c: any) => c.is_current) || item.contracts[0] || null;
       if (!currentContract || currentContract.is_terminated) return false;
       const status = computeContractStatus(currentContract);
-      return status === "Active" || status === "Expiring Soon" || status === "Expired";
+      return status === "Active" || status === "Expiring Soon";
     });
 
     let totalGrossSalary = 0;
@@ -218,6 +220,7 @@ export async function GET(request: NextRequest) {
         headers: {
           "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
           "Content-Disposition": `attachment; filename="GRA_Monthly_PAYE_Schedule_${dateStr}.xlsx"`,
+          "Cache-Control": "no-store, no-cache, must-revalidate",
         },
       });
     }

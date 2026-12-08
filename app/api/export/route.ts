@@ -5,6 +5,8 @@ import { buildExportWorkbook, buildPayrollPaymentWorkbook, buildSsnitContributio
 import { calculateGhanaDeductions, getDeductionRates } from "@/lib/payroll";
 import { normalizeStation, expandStationFilter } from "@/lib/stations";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   try {
     await flushPendingStaffEdits();
@@ -101,15 +103,17 @@ export async function GET(request: NextRequest) {
         if (!hasValidation) return false;
       }
 
-      if (exportType === "expiring" || filter === "expiring") {
+      if (exportType === "expiring") {
         return item.computedStatus === "Expiring Soon" || item.computedStatus === "Expired";
       }
 
       if (filter === "currently_employed") {
-        // Active + Expiring Soon + Expired (All non-terminated active payroll staff)
-        return item.computedStatus === "Active" || item.computedStatus === "Expiring Soon" || item.computedStatus === "Expired";
-      } else if (filter === "active") {
+        // Strictly Active + Expiring Soon (excludes Expired & Terminated)
         return item.computedStatus === "Active" || item.computedStatus === "Expiring Soon";
+      } else if (filter === "active") {
+        return item.computedStatus === "Active";
+      } else if (filter === "expiring") {
+        return item.computedStatus === "Expiring Soon";
       } else if (filter === "expired") {
         return item.computedStatus === "Expired";
       } else if (filter === "terminated") {
@@ -298,6 +302,9 @@ export async function GET(request: NextRequest) {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+        Pragma: "no-cache",
+        Expires: "0",
       },
     });
   } catch (error: any) {

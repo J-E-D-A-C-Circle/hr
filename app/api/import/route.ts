@@ -38,6 +38,8 @@ export async function POST(request: NextRequest) {
               role: item.role || null,
               department: item.department || null,
               phone: item.phone || null,
+              ssnit_no: item.ssnit_no ? String(item.ssnit_no).trim() : null,
+              nia_number: item.nia_number ? String(item.nia_number).trim() : null,
               bank_name: item.bank_name || null,
               bank_account: item.bank_account || null,
               salary: item.salary ? parseFloat(item.salary) : null,
