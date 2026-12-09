@@ -148,6 +148,24 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // Prevent assigning a bank account number that already belongs to another staff member
+    const cleanBankAccount = bank_account && String(bank_account).trim() !== "" ? String(bank_account).trim() : null;
+    if (cleanBankAccount && !["N/A", "NA", "NONE", "-", "0", "0000"].includes(cleanBankAccount.toUpperCase())) {
+      const existingByBank = await prisma.staff.findFirst({
+        where: { bank_account: cleanBankAccount },
+        select: { id: true, full_name: true, staff_code: true },
+      });
+      if (existingByBank) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Bank Account "${cleanBankAccount}" is already assigned to ${existingByBank.full_name} (${existingByBank.staff_code || `#${existingByBank.id}`}). Two staff members cannot share the same bank account.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const startDateObj = parseFlexibleDate(start_date) || new Date();
     let endDateObj = calculateEndDate(startDateObj);
     if (body.end_date) {
@@ -191,7 +209,7 @@ export async function POST(request: NextRequest) {
         phone: phone || null,
         bank_name: bank_name || null,
         bank_branch: bank_branch || null,
-        bank_account: bank_account || null,
+        bank_account: cleanBankAccount,
         salary: cleanSalary && !isNaN(cleanSalary) ? cleanSalary : null,
         insurance_provider: insurance_provider || "Petra",
         insurance_policy_no: insurance_policy_no || null,

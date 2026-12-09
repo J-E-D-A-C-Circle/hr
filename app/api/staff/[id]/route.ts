@@ -111,6 +111,30 @@ export async function PATCH(
       }
     }
 
+    // Prevent saving a bank account number that already belongs to another staff member
+    const cleanBankAccount =
+      bank_account !== undefined && bank_account !== null && String(bank_account).trim() !== ""
+        ? String(bank_account).trim()
+        : null;
+    if (cleanBankAccount && !["N/A", "NA", "NONE", "-", "0", "0000"].includes(cleanBankAccount.toUpperCase())) {
+      const existingByBank = await prisma.staff.findFirst({
+        where: {
+          bank_account: cleanBankAccount,
+          NOT: { id: staffId },
+        },
+        select: { id: true, full_name: true, staff_code: true },
+      });
+      if (existingByBank) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Bank Account "${cleanBankAccount}" is already assigned to ${existingByBank.full_name} (${existingByBank.staff_code || `#${existingByBank.id}`}). Two staff members cannot share the same bank account.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const actorName = user_name || "HR Officer";
     const actorRole = user_role || "HR Officer";
     const cleanStaffCode =
@@ -165,7 +189,7 @@ export async function PATCH(
         phone: phone ? phone : previousStaff.phone,
         bank_name: bank_name ? bank_name : previousStaff.bank_name,
         bank_branch: bank_branch ? bank_branch : previousStaff.bank_branch,
-        bank_account: bank_account ? bank_account : previousStaff.bank_account,
+        bank_account: cleanBankAccount ? cleanBankAccount : previousStaff.bank_account,
         salary: !isNaN(parsedSalary as number) && parsedSalary !== null ? parsedSalary : previousStaff.salary,
         approval_status: previousStaff.approval_status === "PENDING_EDIT_APPROVAL" ? "APPROVED" : undefined,
         pending_edits: null,
