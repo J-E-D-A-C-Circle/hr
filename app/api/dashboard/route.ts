@@ -1,18 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { computeContractStatus, computeDaysRemaining, ContractStatus } from "@/lib/status";
+import { parseOperatingYear, staffBelongsToYear } from "@/lib/yearFilter";
 
-export async function GET() {
+export const dynamic = "force-dynamic";
+
+export async function GET(request: NextRequest) {
   try {
-    const staffList = await prisma.staff.findMany({
+    const { searchParams } = new URL(request.url);
+    const operatingYear = parseOperatingYear(searchParams.get("year"));
+
+    const rawStaffList = await prisma.staff.findMany({
       include: {
         contracts: {
           orderBy: {
             created_at: "desc",
           },
         },
+        validations: {
+          select: { month: true },
+        },
       },
     });
+
+    const staffList = operatingYear
+      ? rawStaffList.filter((s: any) => staffBelongsToYear(s, operatingYear))
+      : rawStaffList;
 
     const statusCounts: Record<ContractStatus, number> = {
       Active: 0,

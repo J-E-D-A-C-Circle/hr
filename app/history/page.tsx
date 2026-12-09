@@ -31,14 +31,24 @@ import {
 import { formatDateReadable } from "@/lib/status";
 
 import AuditAnalyticsDashboard from "@/components/AuditAnalyticsDashboard";
+import { useOperatingYear } from "@/components/YearContext";
 
 export default function HistoryAnalyticsPage() {
   const router = useRouter();
+  const { activeYear } = useOperatingYear();
   const currentYear = new Date().getFullYear();
   const currentMonth = new Date().getMonth() + 1;
 
   const [viewMode, setViewMode] = useState<"recon" | "demographic">("recon");
-  const [selectedYear, setSelectedYear] = useState<string>(String(currentYear));
+  const [selectedYear, setSelectedYear] = useState<string>(
+    activeYear !== "all" ? activeYear : String(currentYear)
+  );
+
+  useEffect(() => {
+    if (activeYear !== "all") {
+      setSelectedYear(activeYear);
+    }
+  }, [activeYear]);
   const [selectedMonth, setSelectedMonth] = useState<string>(String(currentMonth));
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);

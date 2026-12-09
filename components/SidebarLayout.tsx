@@ -25,7 +25,16 @@ import {
   PanelLeftOpen,
   Receipt,
   Database,
+  Calendar,
 } from "lucide-react";
+import { useOperatingYear } from "@/components/YearContext";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectContent,
+  SelectItem,
+} from "@/components/ui/select";
 
 interface SidebarLayoutProps {
   children: React.ReactNode;
@@ -34,6 +43,7 @@ interface SidebarLayoutProps {
 export function SidebarLayout({ children }: SidebarLayoutProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { activeYear, setActiveYear, availableYears } = useOperatingYear();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [stats, setStats] = useState<{ active: number; expiring: number; pending?: number } | null>(null);
@@ -113,8 +123,8 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
         .catch(() => {});
     }
 
-    // Fetch quick stats for sidebar badges
-    fetch("/api/dashboard")
+    // Fetch quick stats for sidebar badges (scoped to active operating year)
+    fetch(`/api/dashboard?year=${encodeURIComponent(activeYear)}`)
       .then((res) => res.json())
       .then((json) => {
         if (json.success && json.data) {
@@ -126,7 +136,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
         }
       })
       .catch(() => {});
-  }, [pathname, router]);
+  }, [pathname, router, activeYear]);
 
   const initials = (user.name || user.username || "HR")
     .split(" ")
@@ -139,6 +149,11 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
   const isHrOfficer = roleLower === "hr officer" || roleLower === "hr_officer";
   const isApprovalOfficer = roleLower.includes("approval");
   const isValidationOfficer = roleLower.includes("validation");
+  const canSwitchYear =
+    roleLower.includes("manager") ||
+    roleLower.includes("admin") ||
+    roleLower.includes("super") ||
+    roleLower.includes("director");
 
   const rawNavItems = [
     {
@@ -523,6 +538,36 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
           </div>
 
           <div className="flex items-center gap-3">
+            {/* Operating Year Droplist (HR Manager / Admin / Super Admin) */}
+            {canSwitchYear ? (
+              <div className="flex items-center gap-1.5">
+                <Calendar className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <Select value={activeYear} onValueChange={setActiveYear}>
+                  <SelectTrigger
+                    aria-label="Operating Year"
+                    className="h-9 w-[140px] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 shadow-xs"
+                  >
+                    <SelectValue placeholder="Select Year" />
+                  </SelectTrigger>
+                  <SelectContent align="end">
+                    {availableYears.map((y) => (
+                      <SelectItem key={y} value={y} className="text-xs font-bold">
+                        Year {y}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value="all" className="text-xs font-semibold text-slate-500">
+                      All Years
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : (
+              <div className="px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                <Calendar className="h-3.5 w-3.5" />
+                <span>{activeYear === "all" ? "All Years" : `Year ${activeYear}`}</span>
+              </div>
+            )}
+
             {/* Logged in User Profile Info Pill */}
             <div className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-2 text-xs">
               <div className="h-6 w-6 rounded-lg bg-emerald-600 text-white flex items-center justify-center text-[10px] font-bold shrink-0">

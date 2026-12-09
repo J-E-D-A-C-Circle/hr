@@ -3,6 +3,7 @@ import { prisma, flushPendingStaffEdits } from "@/lib/db";
 import { computeContractStatus } from "@/lib/status";
 import { calculateGhanaDeductions, getDeductionRates, getPayeTaxBrackets } from "@/lib/payroll";
 import { getAdminSession, isManagerOrAdminSession } from "@/lib/auth";
+import { parseOperatingYear, staffBelongsToYear } from "@/lib/yearFilter";
 import {
   buildSsnitContributionWorkbook,
   buildGraPayeWorkbook,
@@ -42,6 +43,7 @@ export async function GET(request: NextRequest) {
     const searchQuery = searchParams.get("search") || "";
     const format = searchParams.get("format") || "json";
     const monthParam = searchParams.get("month") || searchParams.get("validationMonth") || "";
+    const operatingYear = parseOperatingYear(searchParams.get("year"));
 
     // 1. Load CMS rates and GRA PAYE tax brackets for requested month (supports audit rate history)
     const rates = await getDeductionRates(monthParam);
@@ -62,12 +64,16 @@ export async function GET(request: NextRequest) {
         contracts: {
           orderBy: { start_date: "desc" },
         },
+        validations: {
+          select: { month: true },
+        },
       },
       orderBy: { full_name: "asc" },
     });
 
     // 3. Include currently employed staff only (Active + Expiring Soon; exclude Expired & Terminated)
     const activeStaff = staffList.filter((item: any) => {
+      if (operatingYear && !staffBelongsToYear(item, operatingYear)) return false;
       const currentContract = item.contracts.find((c: any) => c.is_current) || item.contracts[0] || null;
       if (!currentContract || currentContract.is_terminated) return false;
       const status = computeContractStatus(currentContract);

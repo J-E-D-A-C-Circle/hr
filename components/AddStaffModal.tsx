@@ -70,6 +70,16 @@ export default function AddStaffModal({ isOpen, onClose, onSuccess }: AddStaffMo
       });
       setError(null);
       setDuplicateCodeError(null);
+
+      // Fetch next auto-generated sequential TEMP-XXXX code
+      fetch("/api/staff/next-code")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((json) => {
+          if (json?.success && json?.nextCode) {
+            setFormData((prev) => ({ ...prev, staff_code: json.nextCode }));
+          }
+        })
+        .catch(() => {});
     }
   }, [isOpen]);
 
@@ -127,6 +137,7 @@ export default function AddStaffModal({ isOpen, onClose, onSuccess }: AddStaffMo
 
       const payload = {
         ...formData,
+        staff_code: "AUTO",
         full_name: combinedFullName,
         user_name: userName,
         user_role: userRole,
@@ -359,23 +370,19 @@ export default function AddStaffModal({ isOpen, onClose, onSuccess }: AddStaffMo
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Staff Code / Employee ID
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
+                  <span>Staff Code / Employee ID</span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
+                    Auto-Generated
+                  </span>
                 </label>
                 <input
                   type="text"
                   name="staff_code"
-                  placeholder="e.g. TEMP-905"
+                  readOnly
+                  placeholder="Generating TEMP-XXXX..."
                   value={formData.staff_code}
-                  onChange={(e) => {
-                    setDuplicateCodeError(null);
-                    handleChange(e);
-                  }}
-                  className={`w-full p-2.5 rounded-xl border ${
-                    duplicateCodeError
-                      ? "border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/40 text-rose-900 dark:text-rose-100"
-                      : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
-                  } font-mono`}
+                  className="w-full p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200 font-mono font-bold cursor-not-allowed"
                 />
                 {duplicateCodeError && (
                   <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-1 flex items-center gap-1 animate-in fade-in">

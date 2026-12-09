@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, getStationsHierarchy, flushPendingStaffEdits } from "@/lib/db";
 import { calculateEndDate, computeContractStatus, computeDaysRemaining, parseFlexibleDate } from "@/lib/status";
 import { normalizeStation, expandStationFilter } from "@/lib/stations";
+import { generateNextTempCode } from "@/lib/staffCode";
+import { parseOperatingYear, staffBelongsToYear } from "@/lib/yearFilter";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
@@ -11,6 +15,7 @@ export async function GET(request: NextRequest) {
     const statusFilter = searchParams.get("status") || "";
     const departmentFilter = searchParams.get("department") || "";
     const roleFilter = searchParams.get("role") || "";
+    const operatingYear = parseOperatingYear(searchParams.get("year"));
 
     // Fetch staff with contracts
     const whereClause: any = {};
@@ -67,21 +72,15 @@ export async function GET(request: NextRequest) {
     const normalizedDeptFilter = departmentFilter ? normalizeStation(departmentFilter) : "";
     let allowedStations: Set<string> | null = null;
     if (normalizedDeptFilter) {
-      try {
-        await ensureStationsTable();
-        const stationRows = await prisma.station.findMany({
-          select: { name: true, parent_station: true },
-        });
-        allowedStations = expandStationFilter(normalizedDeptFilter, stationRows);
-      } catch {
-        allowedStations = new Set([normalizedDeptFilter]);
-      }
       const stationRows = await getStationsHierarchy();
       allowedStations = expandStationFilter(normalizedDeptFilter, stationRows);
     }
 
-    // Filter by computed status and/or normalized station (including child PVTS) if requested
+    // Filter by operating year, computed status, and/or normalized station (including child PVTS) if requested
     const filteredStaff = annotatedStaff.filter((s: any) => {
+      if (operatingYear && !staffBelongsToYear(s, operatingYear)) {
+        return false;
+      }
       if (statusFilter && s.computedStatus.toLowerCase() !== statusFilter.toLowerCase()) {
         return false;
       }
@@ -134,17 +133,27 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Safely sanitize staff_code and check for duplicates
-    const cleanStaffCode = staff_code && String(staff_code).trim() !== "" ? String(staff_code).trim() : null;
+    // Safely sanitize staff_code or auto-generate the next sequential TEMP-XXXX code
+    const rawCode = staff_code ? String(staff_code).trim() : "";
+    let cleanStaffCode: string | null =
+      !rawCode || rawCode.toUpperCase() === "AUTO"
+        ? await generateNextTempCode(prisma)
+        : rawCode;
+
     if (cleanStaffCode) {
       const existing = await prisma.staff.findFirst({
         where: { staff_code: cleanStaffCode },
       });
       if (existing) {
-        return NextResponse.json(
-          { success: false, error: `Staff Code "${cleanStaffCode}" already exists.` },
-          { status: 400 }
-        );
+        // If auto-generated collided due to concurrent request, regenerate once; otherwise reject manual duplicate
+        if (!rawCode || rawCode.toUpperCase() === "AUTO") {
+          cleanStaffCode = await generateNextTempCode(prisma);
+        } else {
+          return NextResponse.json(
+            { success: false, error: `Staff Code "${cleanStaffCode}" already exists.` },
+            { status: 400 }
+          );
+        }
       }
     }
 

@@ -26,8 +26,10 @@ import {
   Pencil,
 } from "lucide-react";
 import { formatDateReadable } from "@/lib/status";
+import { useOperatingYear } from "@/components/YearContext";
 
 export default function DashboardPage() {
+  const { activeYear } = useOperatingYear();
   const [data, setData] = useState<{
     totalStaff: number;
     statusCounts: Record<string, number>;
@@ -54,7 +56,7 @@ export default function DashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/dashboard");
+      const res = await fetch(`/api/dashboard?year=${encodeURIComponent(activeYear)}`);
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error || "Failed to load dashboard data");
@@ -69,6 +71,9 @@ export default function DashboardPage() {
 
   useEffect(() => {
     fetchDashboard();
+  }, [activeYear]);
+
+  useEffect(() => {
     fetch("/api/auth/check")
       .then((r) => r.json())
       .then((d) => {

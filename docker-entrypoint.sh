@@ -126,6 +126,12 @@ if [ -f "/app/scripts/fix_duplicate_banks_and_merges.js" ]; then
   node /app/scripts/fix_duplicate_banks_and_merges.js || true
 fi
 
+# One-time sequential TEMP-0001..TEMP-NNNN re-numbering (runs after duplicates are merged; guarded by audit_logs)
+if [ -f "/app/scripts/renumber_temp_codes.js" ]; then
+  echo "🔢 Checking one-time TEMP-XXXX staff code re-numbering..."
+  node /app/scripts/renumber_temp_codes.js || true
+fi
+
 # Check retirement staff table count and auto-seed if empty
 RETIREMENT_COUNT=$(mysql -h $DB_HOST -P $DB_PORT -u $DB_USER -p$DB_PASSWORD $DB_NAME -s -N -e "SELECT COUNT(*) FROM retirement_staff;" 2>/dev/null || echo "0")
 echo "📊 Current retirement staff records in DB: ${RETIREMENT_COUNT:-0}"

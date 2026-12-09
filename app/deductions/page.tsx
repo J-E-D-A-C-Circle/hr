@@ -36,9 +36,11 @@ import {
 import { PaymentStatusModal } from "@/components/PaymentStatusModal";
 
 import { DEFAULT_2026_GRA_BRACKETS, PayeBracketItem } from "@/lib/payroll";
+import { useOperatingYear } from "@/components/YearContext";
 
 export default function DeductionsPage() {
   const router = useRouter();
+  const { activeYear } = useOperatingYear();
   const [deductionsData, setDeductionsData] = useState<any[]>([]);
   const [summary, setSummary] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -105,7 +107,7 @@ export default function DeductionsPage() {
       const payParam = paymentStatusFilter !== "all" ? paymentStatusFilter : "";
       const queryParam = search.trim() ? encodeURIComponent(search) : "";
       const res = await fetch(
-        `/api/deductions?department=${encodeURIComponent(deptParam)}&paymentStatus=${encodeURIComponent(payParam)}&search=${queryParam}`
+        `/api/deductions?department=${encodeURIComponent(deptParam)}&paymentStatus=${encodeURIComponent(payParam)}&search=${queryParam}&year=${encodeURIComponent(activeYear)}`
       );
       const json = await res.json();
       if (res.ok && json.success) {
@@ -131,7 +133,7 @@ export default function DeductionsPage() {
 
   useEffect(() => {
     fetchDeductions();
-  }, [departmentFilter, paymentStatusFilter, search]);
+  }, [departmentFilter, paymentStatusFilter, search, activeYear]);
 
   const handleSaveCmsRates = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -171,7 +173,7 @@ export default function DeductionsPage() {
     const deptParam = departmentFilter !== "all" ? departmentFilter : "";
     const queryParam = search.trim() ? encodeURIComponent(search) : "";
     window.open(
-      `/api/deductions?department=${encodeURIComponent(deptParam)}&search=${queryParam}&format=ssnit`,
+      `/api/deductions?department=${encodeURIComponent(deptParam)}&search=${queryParam}&year=${encodeURIComponent(activeYear)}&format=ssnit`,
       "_blank"
     );
   };
@@ -180,7 +182,7 @@ export default function DeductionsPage() {
     const deptParam = departmentFilter !== "all" ? departmentFilter : "";
     const queryParam = search.trim() ? encodeURIComponent(search) : "";
     window.open(
-      `/api/deductions?department=${encodeURIComponent(deptParam)}&search=${queryParam}&format=gra`,
+      `/api/deductions?department=${encodeURIComponent(deptParam)}&search=${queryParam}&year=${encodeURIComponent(activeYear)}&format=gra`,
       "_blank"
     );
   };
@@ -189,7 +191,7 @@ export default function DeductionsPage() {
     const deptParam = departmentFilter !== "all" ? departmentFilter : "";
     const queryParam = search.trim() ? encodeURIComponent(search) : "";
     window.open(
-      `/api/deductions?department=${encodeURIComponent(deptParam)}&search=${queryParam}&format=petra`,
+      `/api/deductions?department=${encodeURIComponent(deptParam)}&search=${queryParam}&year=${encodeURIComponent(activeYear)}&format=petra`,
       "_blank"
     );
   };
@@ -198,7 +200,7 @@ export default function DeductionsPage() {
     const deptParam = departmentFilter !== "all" ? departmentFilter : "";
     const queryParam = search.trim() ? encodeURIComponent(search) : "";
     window.open(
-      `/api/deductions?department=${encodeURIComponent(deptParam)}&search=${queryParam}&format=excel`,
+      `/api/deductions?department=${encodeURIComponent(deptParam)}&search=${queryParam}&year=${encodeURIComponent(activeYear)}&format=excel`,
       "_blank"
     );
   };

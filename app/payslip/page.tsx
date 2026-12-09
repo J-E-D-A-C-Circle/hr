@@ -30,9 +30,11 @@ import {
 } from "lucide-react";
 import { formatDateReadable, getCurrentMonthYearString, getRecentMonthOptions } from "@/lib/status";
 import { calculateGhanaDeductions } from "@/lib/payroll";
+import { useOperatingYear } from "@/components/YearContext";
 
 export default function PayslipPage() {
   const router = useRouter();
+  const { activeYear } = useOperatingYear();
   const currentMonthStr = getCurrentMonthYearString();
   const recentMonths = getRecentMonthOptions(12);
 
@@ -55,22 +57,24 @@ export default function PayslipPage() {
       .catch(() => {});
   }, [router]);
 
-  // Fetch all staff
+  // Fetch staff scoped to active operating year
   useEffect(() => {
     setLoading(true);
-    fetch("/api/staff")
+    fetch(`/api/staff?year=${encodeURIComponent(activeYear)}`)
       .then((res) => res.json())
       .then((json) => {
         if (json.success && Array.isArray(json.data)) {
           setStaffList(json.data);
           if (json.data.length > 0) {
             setSelectedStaffId(json.data[0].id);
+          } else {
+            setSelectedStaffId(null);
           }
         }
       })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
-  }, []);
+  }, [activeYear]);
 
   // Filtered staff dropdown list
   const filteredStaff = useMemo(() => {

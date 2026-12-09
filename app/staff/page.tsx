@@ -49,12 +49,15 @@ import {
   XCircle,
   ShieldCheck as ShieldCheckIcon,
   Pencil,
+  CreditCard,
 } from "lucide-react";
 import { formatDateReadable } from "@/lib/status";
 import ConfirmModal from "@/components/ConfirmModal";
 import Toast from "@/components/Toast";
+import { useOperatingYear } from "@/components/YearContext";
 
 export default function StaffListPage() {
+  const { activeYear } = useOperatingYear();
   const [staffList, setStaffList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -137,7 +140,7 @@ export default function StaffListPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/staff");
+      const res = await fetch(`/api/staff?year=${encodeURIComponent(activeYear)}`);
       const json = await res.json();
       if (!res.ok || !json.success) {
         throw new Error(json.error || "Failed to load staff list");
@@ -152,6 +155,9 @@ export default function StaffListPage() {
 
   useEffect(() => {
     fetchStaff();
+  }, [activeYear]);
+
+  useEffect(() => {
     fetch("/api/admin/cms/stations")
       .then((r) => r.json())
       .then((d) => {
@@ -293,6 +299,28 @@ export default function StaffListPage() {
     return set;
   }, [staffList]);
 
+  // Duplicate bank account detection logic
+  const duplicateBankStaffIds = useMemo(() => {
+    const set = new Set<number>();
+    const seenBanks = new Map<string, number>();
+
+    staffList.forEach((s) => {
+      if (s.bank_account) {
+        const acct = String(s.bank_account).trim().toLowerCase();
+        if (acct && !["n/a", "na", "none", "-", "0", "0000"].includes(acct)) {
+          if (seenBanks.has(acct)) {
+            set.add(s.id);
+            set.add(seenBanks.get(acct)!);
+          } else {
+            seenBanks.set(acct, s.id);
+          }
+        }
+      }
+    });
+
+    return set;
+  }, [staffList]);
+
   const roleUpper = (currentUserRole || "").toUpperCase();
   // Pending submissions tab is visible to HR Officers, Validation Officers, Approval Officers, and Admins
   const canSeePendingApprovals = true;
@@ -343,6 +371,10 @@ export default function StaffListPage() {
           if (!duplicateStaffIds.has(item.id)) {
             return false;
           }
+        } else if (statusFilter === "duplicate_banks") {
+          if (!duplicateBankStaffIds.has(item.id)) {
+            return false;
+          }
         } else {
           if (item.computedStatus?.toLowerCase() !== statusFilter.toLowerCase()) {
             return false;
@@ -372,6 +404,14 @@ export default function StaffListPage() {
         return true;
       })
       .sort((a, b) => {
+        // When viewing Duplicate Bank Accounts, group matching account pairs side-by-side
+        if (statusFilter === "duplicate_banks") {
+          const acctA = String(a.bank_account || "").trim().toLowerCase();
+          const acctB = String(b.bank_account || "").trim().toLowerCase();
+          if (acctA !== acctB) return acctA.localeCompare(acctB);
+          return (a.full_name || "").localeCompare(b.full_name || "");
+        }
+
         let valA: any = "";
         let valB: any = "";
 
@@ -399,7 +439,7 @@ export default function StaffListPage() {
         const codeNumB = parseInt(String(b.staff_code || b.id).replace(/\D/g, ""), 10) || b.id || 0;
         return codeNumB - codeNumA;
       });
-  }, [staffList, search, statusFilter, departmentFilter, sortBy, sortOrder, stationHierarchy]);
+  }, [staffList, search, statusFilter, departmentFilter, sortBy, sortOrder, stationHierarchy, duplicateStaffIds, duplicateBankStaffIds]);
 
   // Pagination State (25 items per page)
   const PAGE_SIZE = 25;
@@ -563,6 +603,18 @@ export default function StaffListPage() {
               <Archive className="h-3.5 w-3.5" />
               <span>Archived Staff List (Terminated)</span>
             </button>
+
+            <button
+              onClick={() => setStatusFilter("duplicate_banks")}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+                statusFilter === "duplicate_banks"
+                  ? "bg-rose-600 text-white shadow-xs"
+                  : "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 border border-rose-200 dark:border-rose-800"
+              }`}
+            >
+              <CreditCard className="h-3.5 w-3.5" />
+              <span>Duplicate Bank Accounts ({duplicateBankStaffIds.size})</span>
+            </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -597,6 +649,9 @@ export default function StaffListPage() {
                 )}
                 <SelectItem value="duplicates">
                   Duplicate Records List ({duplicateStaffIds.size})
+                </SelectItem>
+                <SelectItem value="duplicate_banks" className="font-bold text-rose-600 dark:text-rose-400">
+                  Duplicate Bank Accounts ({duplicateBankStaffIds.size})
                 </SelectItem>
                 <SelectItem value="active">Active Only</SelectItem>
                 <SelectItem value="expiring soon">Expiring Soon (≤30d)</SelectItem>
@@ -817,6 +872,16 @@ export default function StaffListPage() {
                                 >
                                   <AlertCircle className="h-3 w-3 text-amber-500" />
                                   <span>Duplicate Record (Click to Merge/Delete)</span>
+                                </button>
+                              )}
+                              {duplicateBankStaffIds.has(staff.id) && (
+                                <button
+                                  onClick={() => setEditStaffTarget(staff)}
+                                  title="Shared bank account detected — click to edit bank details"
+                                  className="px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950 text-rose-700 dark:text-rose-300 font-bold border border-rose-200 dark:border-rose-800 text-[10px] flex items-center gap-1 hover:bg-rose-100 transition"
+                                >
+                                  <CreditCard className="h-3 w-3 text-rose-500" />
+                                  <span>Duplicate Bank Account (Click to Fix)</span>
                                 </button>
                               )}
                             </div>

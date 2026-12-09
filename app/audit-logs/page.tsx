@@ -27,15 +27,21 @@ import {
 } from "@/components/ui/select";
 import Link from "next/link";
 import { formatDateTimeDDMMYYYY } from "@/lib/status";
+import { useOperatingYear } from "@/components/YearContext";
 
 export default function AuditLogsPage() {
   const router = useRouter();
+  const { activeYear } = useOperatingYear();
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [actionFilter, setActionFilter] = useState("all");
   const [monthFilter, setMonthFilter] = useState("all");
-  const [yearFilter, setYearFilter] = useState("2026");
+  const [yearFilter, setYearFilter] = useState(activeYear);
+
+  useEffect(() => {
+    setYearFilter(activeYear);
+  }, [activeYear]);
 
   // Role Guard Check
   useEffect(() => {

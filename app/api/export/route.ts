@@ -4,6 +4,7 @@ import { computeContractStatus, getCurrentMonthYearString } from "@/lib/status";
 import { buildExportWorkbook, buildPayrollPaymentWorkbook, buildSsnitContributionWorkbook, buildMonthlyComputationWorkbook, buildPetraTier2Workbook, buildGraPayeWorkbook, resolveNiaNumber } from "@/lib/excel";
 import { calculateGhanaDeductions, getDeductionRates } from "@/lib/payroll";
 import { normalizeStation, expandStationFilter } from "@/lib/stations";
+import { parseOperatingYear, staffBelongsToYear } from "@/lib/yearFilter";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export async function GET(request: NextRequest) {
     const exportType = searchParams.get("export_type") || "payroll"; // "payroll", "ssnit", "computation", "petra", "gra", "standard"
     const validationMonth = searchParams.get("validation_month") || "";
     const additionsOnly = searchParams.get("additions_only") === "1";
+    const operatingYear = parseOperatingYear(searchParams.get("year"));
 
     const staffList = await prisma.staff.findMany({
       include: {
@@ -78,6 +80,9 @@ export async function GET(request: NextRequest) {
     const isPeriodAdditionExport = additionsOnly && reportYearNum !== null && !isNaN(reportYearNum);
 
     const filtered = stationScoped.filter((item: any) => {
+      if (operatingYear && !staffBelongsToYear(item, operatingYear)) {
+        return false;
+      }
       // Period addition filter when exporting from Station & Monthly Additions Report
       if (isPeriodAdditionExport) {
         if (!item.created_at) return false;

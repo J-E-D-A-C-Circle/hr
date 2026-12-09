@@ -28,8 +28,10 @@ import {
   ChevronsRight,
 } from "lucide-react";
 import { formatDateReadable, getCurrentMonthYearString, getYearRangeOptions, CALENDAR_MONTHS } from "@/lib/status";
+import { useOperatingYear } from "@/components/YearContext";
 
 export default function ExportPage() {
+  const { activeYear } = useOperatingYear();
   const currentDate = new Date();
   const yearOptions = getYearRangeOptions(2026);
   const currentMonthName = currentDate.toLocaleString("en-US", { month: "long" });
@@ -37,7 +39,15 @@ export default function ExportPage() {
   const [filter, setFilter] = useState("currently_employed");
   const [department, setDepartment] = useState("");
   const [exportType, setExportType] = useState("payroll");
-  const [selectedYear, setSelectedYear] = useState(String(currentDate.getFullYear()));
+  const [selectedYear, setSelectedYear] = useState(
+    activeYear !== "all" ? activeYear : String(currentDate.getFullYear())
+  );
+
+  useEffect(() => {
+    if (activeYear !== "all") {
+      setSelectedYear(activeYear);
+    }
+  }, [activeYear]);
   const [selectedMonth, setSelectedMonth] = useState(currentMonthName);
   const [payoutMode, setPayoutMode] = useState<"regular" | "supplementary" | "all">("regular");
   const [search, setSearch] = useState("");
@@ -92,6 +102,7 @@ export default function ExportPage() {
         department,
         export_type: exportType,
         validation_month: validationMonth,
+        year: activeYear,
         format: "json",
         _t: String(Date.now()),
       });
@@ -111,7 +122,7 @@ export default function ExportPage() {
 
   useEffect(() => {
     fetchPreview();
-  }, [filter, department, exportType, validationMonth]);
+  }, [filter, department, exportType, validationMonth, activeYear]);
 
   const handleDownloadExcel = () => {
     const params = new URLSearchParams({
@@ -119,6 +130,7 @@ export default function ExportPage() {
       department,
       export_type: exportType,
       validation_month: validationMonth,
+      year: activeYear,
       format: "excel",
       _t: String(Date.now()),
     });

@@ -112,11 +112,14 @@ export async function PATCH(
     }
 
     // Prevent saving a bank account number that already belongs to another staff member
+    // (Only enforce when bank_account is actually being set/changed, so editing contract dates/NIA isn't blocked by legacy data)
     const cleanBankAccount =
       bank_account !== undefined && bank_account !== null && String(bank_account).trim() !== ""
         ? String(bank_account).trim()
         : null;
-    if (cleanBankAccount && !["N/A", "NA", "NONE", "-", "0", "0000"].includes(cleanBankAccount.toUpperCase())) {
+    const prevBankAccount = previousStaff.bank_account ? String(previousStaff.bank_account).trim() : null;
+    const isChangingBankAccount = cleanBankAccount !== null && cleanBankAccount !== prevBankAccount;
+    if (isChangingBankAccount && !["N/A", "NA", "NONE", "-", "0", "0000"].includes(cleanBankAccount.toUpperCase())) {
       const existingByBank = await prisma.staff.findFirst({
         where: {
           bank_account: cleanBankAccount,

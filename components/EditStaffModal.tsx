@@ -381,23 +381,19 @@ export default function EditStaffModal({ isOpen, onClose, staff, onSuccess }: Ed
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Staff Code / Employee ID
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center justify-between">
+                  <span>Staff Code / Employee ID</span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                    Auto-Assigned
+                  </span>
                 </label>
                 <input
                   type="text"
                   name="staff_code"
-                  placeholder="e.g. TEMP-905"
+                  readOnly
+                  placeholder="e.g. TEMP-0001"
                   value={formData.staff_code}
-                  onChange={(e) => {
-                    setDuplicateCodeError(null);
-                    handleChange(e);
-                  }}
-                  className={`w-full p-2.5 rounded-xl border ${
-                    duplicateCodeError
-                      ? "border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/40 dark:bg-rose-950/40 text-rose-900 dark:text-rose-100"
-                      : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
-                  } font-mono`}
+                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/80 dark:bg-slate-900 text-slate-600 dark:text-slate-300 font-mono font-bold cursor-not-allowed"
                 />
                 {duplicateCodeError && (
                   <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-1 flex items-center gap-1 animate-in fade-in">

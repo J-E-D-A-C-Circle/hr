@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { calculateEndDate } from "@/lib/status";
+import { generateNextTempCode } from "@/lib/staffCode";
 
 export async function POST(request: NextRequest) {
   try {
@@ -31,9 +32,14 @@ export async function POST(request: NextRequest) {
 
           const endDateObj = item.end_date ? new Date(item.end_date) : calculateEndDate(startDateObj);
 
+          const resolvedCode =
+            item.staff_code && String(item.staff_code).trim() !== ""
+              ? String(item.staff_code).trim()
+              : await generateNextTempCode(tx);
+
           await tx.staff.create({
             data: {
-              staff_code: item.staff_code || null,
+              staff_code: resolvedCode,
               full_name: item.full_name,
               role: item.role || null,
               department: item.department || null,
