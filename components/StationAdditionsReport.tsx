@@ -20,6 +20,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { CALENDAR_MONTHS } from "@/lib/status";
+import { useOperatingYear } from "@/components/YearContext";
 
 interface StationReportData {
   overallTotal: number;
@@ -45,8 +46,8 @@ interface StationReportData {
 
 interface StationAdditionsReportProps {
   onSelectStationForExport?: (station: string) => void;
-  onDownloadForStation?: (station: string, year: string, month: string) => void;
-  onDownloadAll?: (year: string, month: string) => void;
+  onDownloadForStation?: (station: string, year: string, month: string, additionsOnly: boolean) => void;
+  onDownloadAll?: (year: string, month: string, additionsOnly: boolean) => void;
 }
 
 export default function StationAdditionsReport({
@@ -54,11 +55,14 @@ export default function StationAdditionsReport({
   onDownloadForStation,
   onDownloadAll,
 }: StationAdditionsReportProps) {
+  const { activeYear } = useOperatingYear();
   const now = new Date();
-  const [year, setYear] = useState(String(now.getFullYear()));
-  const [month, setMonth] = useState(
-    now.toLocaleString("en-US", { month: "long" })
-  );
+  const [year, setYear] = useState(activeYear !== "all" ? activeYear : String(now.getFullYear()));
+  const [month, setMonth] = useState("all");
+
+  useEffect(() => {
+    setYear(activeYear);
+  }, [activeYear]);
   const [station, setStation] = useState("");
   const [tableSearch, setTableSearch] = useState("");
   const [report, setReport] = useState<StationReportData | null>(null);
@@ -116,11 +120,18 @@ export default function StationAdditionsReport({
           {onDownloadAll && (
             <button
               type="button"
-              onClick={() => onDownloadAll(year, month)}
+              onClick={() => {
+                const hasAdditions = (report?.addedInMonth ?? 0) > 0;
+                onDownloadAll(year, month, hasAdditions);
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-xs font-bold shadow-sm transition-colors"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>Export All Stations</span>
+              <span>
+                {(report?.addedInMonth ?? 0) > 0
+                  ? `Export Added (${report?.addedInMonth})`
+                  : `Export All Stations (${report?.overallTotal ?? 0})`}
+              </span>
             </button>
           )}
           {loading && (
@@ -387,13 +398,22 @@ export default function StationAdditionsReport({
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      onDownloadForStation(row.station, year, month);
+                                      const hasAdded = row.addedInPeriod > 0;
+                                      onDownloadForStation(row.station, year, month, hasAdded);
                                     }}
-                                    title={`Download Excel export directly for ${row.station}`}
+                                    title={
+                                      row.addedInPeriod > 0
+                                        ? `Download ${row.addedInPeriod} staff added in ${periodLabel} for ${row.station}`
+                                        : `No additions in ${periodLabel} — download all ${row.totalStaff} staff for ${row.station}`
+                                    }
                                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-[11px] font-bold shadow-xs transition-colors"
                                   >
                                     <Download className="h-3 w-3" />
-                                    <span>Download</span>
+                                    <span>
+                                      {row.addedInPeriod > 0
+                                        ? `Added (${row.addedInPeriod})`
+                                        : `All (${row.totalStaff})`}
+                                    </span>
                                   </button>
                                 )}
                                 {onSelectStationForExport && (

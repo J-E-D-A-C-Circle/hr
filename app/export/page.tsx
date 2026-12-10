@@ -535,9 +535,9 @@ export default function ExportPage() {
         {/* Station & Monthly Staff Addition Reports (Independent from Export Criteria above) */}
         <StationAdditionsReport
           onSelectStationForExport={(st) => setDepartment(st)}
-          onDownloadForStation={(st, rYear, rMonth) => {
+          onDownloadForStation={(st, rYear, rMonth, isAdditionsOnly) => {
             const reportMonthStr =
-              rYear === "all" && rMonth === "all"
+              !isAdditionsOnly || (rYear === "all" && rMonth === "all")
                 ? ""
                 : `${rMonth} ${rYear === "all" ? "" : rYear}`.trim();
             const params = new URLSearchParams({
@@ -545,14 +545,15 @@ export default function ExportPage() {
               department: st,
               export_type: "standard",
               validation_month: reportMonthStr,
-              additions_only: "1",
+              additions_only: isAdditionsOnly ? "1" : "0",
               format: "excel",
+              _t: String(Date.now()),
             });
             window.open(`/api/export?${params.toString()}`, "_blank");
           }}
-          onDownloadAll={(rYear, rMonth) => {
+          onDownloadAll={(rYear, rMonth, isAdditionsOnly) => {
             const reportMonthStr =
-              rYear === "all" && rMonth === "all"
+              !isAdditionsOnly || (rYear === "all" && rMonth === "all")
                 ? ""
                 : `${rMonth} ${rYear === "all" ? "" : rYear}`.trim();
             const params = new URLSearchParams({
@@ -560,8 +561,9 @@ export default function ExportPage() {
               department: "",
               export_type: "standard",
               validation_month: reportMonthStr,
-              additions_only: "1",
+              additions_only: isAdditionsOnly ? "1" : "0",
               format: "excel",
+              _t: String(Date.now()),
             });
             window.open(`/api/export?${params.toString()}`, "_blank");
           }}

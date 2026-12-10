@@ -3,6 +3,8 @@ import { prisma, getStationsHierarchy } from "@/lib/db";
 import { normalizeStation, expandStationFilter } from "@/lib/stations";
 import { CALENDAR_MONTHS } from "@/lib/status";
 
+export const dynamic = "force-dynamic";
+
 function parseMonthIndex(monthParam: string): number | null {
   if (!monthParam || monthParam.toLowerCase() === "all") return null;
   const num = parseInt(monthParam, 10);

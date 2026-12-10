@@ -73,32 +73,41 @@ export async function GET(request: NextRequest) {
           )
         : false;
 
-    // Check if month matches added staff creation date (ONLY for Station & Monthly Additions Report exports)
+    // Check if month/year matches added staff creation date (ONLY for Station & Monthly Additions Report exports)
+    const mNames = [
+      "january", "february", "march", "april", "may", "june",
+      "july", "august", "september", "october", "november", "december"
+    ];
     const monthYearParts = validationMonth ? validationMonth.trim().split(/\s+/) : [];
-    const reportMonthName = monthYearParts[0] || "";
-    const reportYearNum = monthYearParts[1] ? parseInt(monthYearParts[1], 10) : null;
-    const isPeriodAdditionExport = additionsOnly && reportYearNum !== null && !isNaN(reportYearNum);
+    let reportMonthIdx: number | null = null;
+    let reportYearNum: number | null = null;
+    for (const part of monthYearParts) {
+      const lower = part.toLowerCase();
+      if (lower === "all") continue;
+      const idx = mNames.indexOf(lower);
+      if (idx !== -1) {
+        reportMonthIdx = idx;
+      } else if (/^\d{4}$/.test(part)) {
+        reportYearNum = parseInt(part, 10);
+      }
+    }
+    const isPeriodAdditionExport =
+      additionsOnly && (reportYearNum !== null || reportMonthIdx !== null);
 
     const filtered = stationScoped.filter((item: any) => {
-      if (operatingYear && !staffBelongsToYear(item, operatingYear)) {
+      if (operatingYear && !additionsOnly && !staffBelongsToYear(item, operatingYear)) {
         return false;
       }
       // Period addition filter when exporting from Station & Monthly Additions Report
       if (isPeriodAdditionExport) {
         if (!item.created_at) return false;
         const d = new Date(item.created_at);
-        if (d.getFullYear() !== reportYearNum) {
+        if (isNaN(d.getTime())) return false;
+        if (reportYearNum !== null && d.getFullYear() !== reportYearNum) {
           return false;
         }
-        if (reportMonthName && reportMonthName.toLowerCase() !== "all") {
-          const mNames = [
-            "january", "february", "march", "april", "may", "june",
-            "july", "august", "september", "october", "november", "december"
-          ];
-          const mIdx = mNames.indexOf(reportMonthName.toLowerCase());
-          if (mIdx !== -1 && d.getMonth() !== mIdx) {
-            return false;
-          }
+        if (reportMonthIdx !== null && d.getMonth() !== reportMonthIdx) {
+          return false;
         }
       } else if (!skipValidationCheck && validationMonth && (isSupplementary || hasAnyValidationForMonth)) {
         // Month Validation Filter (strictly required for Supplementary mode, or when validations exist for the selected scope)
